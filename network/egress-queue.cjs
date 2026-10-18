@@ -49,6 +49,19 @@ const DEFAULT_FAIR_QUANTUM = 4 * 1024;
 /** 干道队列在诊断里的名字（流号 0 是保留号，不会与真实流撞）。 */
 const TRUNK_KEY = 'trunk';
 
+/**
+ * 队列里的一项本身是不是一个**完整帧**（长度字段与缓冲区长度自洽）。
+ *
+ * 出站队列的最小单位是帧。队头一旦是"半个帧"（长度字段其实是被切掉的载荷字节），
+ * 它只能在**同一根干道**内当作续传字节发，绝不能搬到新干道上重发 —— 新干道对端的
+ * 解帧器是空的，会把载荷当帧头读（现场 EMUXFRAME 就是这么来的）。
+ */
+function isCompleteFrame(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 4) return false;
+  const len = buf.readUInt32BE(0);
+  return len >= 9 && buf.length >= 4 + len;
+}
+
 function ensure(peer) {
   if (!peer) return null;
   if (!Array.isArray(peer.out)) peer.out = [];
@@ -219,23 +232,28 @@ function planOut(peer, quantum = DEFAULT_FAIR_QUANTUM) {
     }
     const ordered = streams.slice(startIndex).concat(streams.slice(0, startIndex));
     p.outCursorKey = ordered[0].key;
-    const cursors = ordered.map((q) => ({ q, i: 0, off: 0 }));
+    // **只按整帧取。**（0.14.7）
+    // 以前这里按字节切（`buf.subarray(off, off + take)`）：只要 Steam 的发送缓冲满、
+    // 只收下一部分，被截断的那一帧就会以"半个帧"的形态留在队头（见 dropQueueBytes）。
+    // 干道一换，这批字节被原样搬到新干道上重发，而新干道对端的解帧器是空的 —— 它把
+    // 半个帧的载荷当帧头读，长度是随机数（现场：467619371 / 1382372213），整条干道
+    // EMUXFRAME，所有流一起断，客户端陷入"连上就断"的循环。
+    // 帧是出站队列的最小单位：额度不够时这一轮就只发一帧，绝不切开。
+    const cursors = ordered.map((q) => ({ q, i: 0 }));
     let active = cursors;
     while (active.length) {
       const next = [];
       for (const c of active) {
         let need = qn;
-        while (need > 0 && c.i < c.q.queue.length) {
+        let took = 0;
+        while (c.i < c.q.queue.length) {
           const buf = c.q.queue[c.i];
-          const avail = buf.length - c.off;
-          const take = need === Infinity ? avail : Math.min(need, avail);
-          if (take > 0) {
-            // 整块取走时直接复用原 Buffer（不切 subarray），只有被量子截断的那一段才是视图。
-            plan.push({ q: c.q, key: c.q.key, buf: (take === buf.length && c.off === 0) ? buf : buf.subarray(c.off, c.off + take) });
-            c.off += take;
-            need -= take;
-          }
-          if (c.off >= buf.length) { c.i += 1; c.off = 0; } else break;
+          if (took > 0 && need !== Infinity && buf.length > need) break;
+          plan.push({ q: c.q, key: c.q.key, buf });
+          c.i += 1;
+          took += 1;
+          need -= buf.length;
+          if (need <= 0) break;
         }
         if (c.i < c.q.queue.length) next.push(c);
       }
@@ -328,15 +346,25 @@ function queueRows(peer, now = Date.now()) {
  */
 function takePending(peer, ids = null) {
   const p = ensure(peer);
-  const taken = { trunk: [], streams: new Map() };
+  const taken = { trunk: [], streams: new Map(), droppedFragments: 0 };
   if (!p) return taken;
+  // 0.14.7 兜底：队头若是"半个帧"，宁可少这一帧也不能搬走 —— 搬到新干道上会让对端
+  // 解帧器错位（EMUXFRAME），那比丢一帧（一条流 Reset）的代价大得多。
+  const trimHead = (queue, onDrop) => {
+    while (queue.length && !isCompleteFrame(queue[0])) {
+      onDrop(queue.shift());
+      taken.droppedFragments += 1;
+    }
+  };
   if (ids == null) {
+    trimHead(p.out, () => { /* 干道队列的字节数由 resync 统一重算 */ });
     taken.trunk = p.out.splice(0);
     p.outTrunkAt = 0;
   }
   const want = ids == null ? null : (ids instanceof Set ? ids : new Set(ids));
   for (const [key, q] of [...p.outStreams]) {
     if (want && !want.has(key)) continue;
+    trimHead(q.queue, (frag) => { q.bytes = Math.max(0, q.bytes - frag.length); });
     const frames = q.queue.splice(0);
     if (frames.length) taken.streams.set(key, frames);
     q.bytes = 0;
@@ -356,6 +384,7 @@ module.exports = {
   oldestAt,
   resync,
   dropTrunk,
+  isCompleteFrame,
   takePending,
   planOut,
   commit,

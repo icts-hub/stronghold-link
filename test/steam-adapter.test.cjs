@@ -1781,24 +1781,27 @@ test('queueOut：没到阈值返回 false，到了返回 true', () => {
   assert.equal(peer.out.reduce((s, b) => s + b.length, 0), 1024);
 });
 
-test('flushPeerOut：攒下的多块合并成一条消息发出，发完清空', () => {
+test('flushPeerOut：逐帧发，每帧一条 Steam 消息，发完清空（0.14.7）', () => {
+  // 一帧一条消息是"确认前缀永远落在帧边界"的前提：Steam 缓冲满时只接受前缀，
+  // 只要一条消息里装的是整帧，队列里就不会剩下半个帧，换干道也就不会把半个帧搬过去。
   const { steam, calls } = fakeSockets();
   const peer = { connection: 9, out: [Buffer.from('aa'), Buffer.from('bb')] };
   const written = flushPeerOut(steam, peer, sendChunk);
   assert.equal(written, 4);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].bytes, 4, '两块必须合并成一条，不是两条');
+  assert.equal(calls.length, 2, '两帧就是两条消息，不再拼成一条');
+  assert.deepEqual(calls.map((c) => c.bytes), [2, 2]);
   assert.deepEqual(peer.out, []);
 });
 
-test('flushPeerOut：tuning 会一路传到发送标志与分片', () => {
+test('flushPeerOut：tuning 会一路传到发送标志（一帧一条消息，不再按 maxChunk 切帧）', () => {
   const { steam, calls } = fakeSockets();
   const peer = { connection: 9, out: [Buffer.alloc(10000, 3)] };
   const written = flushPeerOut(steam, peer, sendChunk, { maxChunk: 4096, noNagle: true, noDelay: true });
   assert.equal(written, 10000);
-  assert.equal(calls.length, 3, '按 4096 切成三条');
-  assert.ok(calls.every((c) => c.bytes <= 4096));
+  assert.equal(calls.length, 1, '一帧一条消息：不再按 4096 切成三条');
+  assert.equal(calls[0].bytes, 10000);
   assert.ok(calls[0].flags & F.loadSendFlags().NoDelay, 'noDelay 打开时必须带上 NoDelay 位');
+  assert.ok(calls[0].flags & F.loadSendFlags().NoNagle, 'noNagle 打开时必须带上 NoNagle 位');
 });
 
 test('flushPeerOut：没有对端连接时什么都不发，也不报错', () => {
@@ -1839,12 +1842,11 @@ test('flushPeerOut：重试成功后才出队，不会把已确认的部分再�
   assert.equal(Buffer.concat(sent).toString(), 'abcdef', '确认为失败的整块可以重发');
 });
 
-test('flushPeerOut：分片中途中失败时只丢已确认的前缀，重试不产生重复字节', () => {
-  // 第三条路：既不整块重发（会重复），也不整块丢弃（会有洞）。
-  // Steam 已经收下的片不能再发，没收下的片必须留着。
-  // 注意 maxChunk 有下限 MIN_CHUNK=256，写更小的值会被夹上去，分片数就不是你以为的那个。
+test('flushPeerOut：一帧一条消息，中途失败只丢已确认的帧，重试不产生重复字节', () => {
+  // 既不整块重发（会重复），也不整块丢弃（会有洞）。现在确认单位是**帧**：
+  // 前两帧进了 Steam 队列就出队，第三帧整帧留在队头 —— 队头永远是完整帧。
   const seen = [];
-  let allow = 2; // maxChunk=256，每次 flush 分成 3 片，只放行前两片
+  let allow = 2;
   const steam = {
     networkingSockets: {
       sendMessage: (conn, data) => {
@@ -1853,18 +1855,18 @@ test('flushPeerOut：分片中途中失败时只丢已确认的前缀，重试�
       },
     },
   };
-  const tuning = { maxChunk: 256 };
-  const original = Buffer.concat([Buffer.alloc(256, 0x41), Buffer.alloc(256, 0x42), Buffer.alloc(256, 0x43)]);
-  const peer = { connection: 1, out: [original] };
+  const frames = [Buffer.from('AAAA'), Buffer.from('BBBB'), Buffer.from('CCCC')];
+  const peer = { connection: 1, out: [frames[0], frames[1], frames[2]] };
 
-  assert.equal(flushPeerOut(steam, peer, sendChunk, tuning), -1);
-  assert.equal(Buffer.concat(seen).toString(), 'A'.repeat(256) + 'B'.repeat(256), '前两片已经进了 Steam 队列');
-  assert.equal(peerOutBytes(peer), 256, '只剩最后一片没发出去');
-  assert.equal(peer.out[0].toString(), 'C'.repeat(256));
+  assert.equal(flushPeerOut(steam, peer, sendChunk), -1);
+  assert.equal(Buffer.concat(seen).toString(), 'AAAABBBB', '前两帧已经进了 Steam 队列');
+  assert.equal(peerOutBytes(peer), 4, '只剩最后一帧没发出去');
+  assert.equal(peer.out.length, 1);
+  assert.equal(peer.out[0].toString(), 'CCCC', '队头必须是整帧，不许是半个帧');
 
   allow = 99;
-  assert.equal(flushPeerOut(steam, peer, sendChunk, tuning), 256, '重试只补发剩下的一片');
-  assert.equal(Buffer.concat(seen).toString(), original.toString(), '合起来正好是原文，不多不少');
+  assert.equal(flushPeerOut(steam, peer, sendChunk), 4, '重试只补发剩下的一帧');
+  assert.equal(Buffer.concat(seen).toString(), 'AAAABBBBCCCC', '合起来正好是原文，不多不少');
   assert.equal(peerOutBytes(peer), 0);
 });
 
@@ -1910,11 +1912,13 @@ test('★ 公平调度：一条流的大响应不许独占出站队列，另一�
   const fair = run((frame) => { const id = frame.readUInt32BE(5); return id === 0 ? null : id; });
   const flat = run(() => null);
 
+  // 0.14.7：计划的最小单位是**整帧**（64KB 数据帧），所以小包最多等一帧，而不是等整段 900KB。
+  const oneFrame = mux.encodeDataChunks(2, 3, Buffer.alloc(900 * 1024, 0x41))[0].length;
   assert.equal(fair.written, fair.expect, '两条流的数据都要发出去，一个字节都不能少');
   assert.equal(fair.wire.length, flat.wire.length, '调度只改顺序，不改总量');
-  assert.equal(fair.at, 4096, '流 2 先走一个 quantum（4096 字节），流 3 的小包紧接着就出门');
+  assert.equal(fair.at, oneFrame, `流 2 先走一帧（${oneFrame} 字节），流 3 的小包紧随其后`);
   assert.equal(flat.at, fair.expect - small.length, '对照组：小包排在整段 900KB 后面（这就是"地图一动人就飘"）');
-  assert.ok(flat.at > 100 * fair.at, `公平调度必须把等待从 ${flat.at} 字节降到 ${fair.at} 字节`);
+  assert.ok(flat.at > 10 * fair.at, `公平调度必须把等待从 ${flat.at} 字节降到 ${fair.at} 字节`);
   assert.equal(peerOutBytes(fair.peer), 0, '整块确认之后队列必须干净');
 });
 
@@ -1929,7 +1933,7 @@ test('★ 公平调度：只确认了前缀时按计划逐队列出队，不许�
   // Steam 只收下了流 2 的那 2000 字节，然后报失败（发送缓冲满）。
   const capture = (steam, conn, payload) => { seen = Buffer.from(payload); return { success: false, bytes: 2000 }; };
   assert.equal(flushPeerOut({}, peer, capture, { maxChunk: 4096, fairQuantum: 4096 }), -1);
-  assert.equal(seen.length, 2000 + small.length, '一次 flush 仍然把两条流合起来发（合并发送没变）');
+  assert.equal(seen.length, 2000, '逐帧发：这一条消息就是流 2 的那一帧，不会把两条流拼在一起');
   assert.equal(peerOutBytes(peer), small.length, '确认多少扣多少，剩下的必须一个字节都不少');
   assert.deepEqual(
     egress.queueRows(peer, Date.now()).map((r) => r.key),

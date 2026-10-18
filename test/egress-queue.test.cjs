@@ -48,23 +48,32 @@ test('planOut：流内严格 FIFO，一条流的多帧顺序逐字节不变', ()
   assert.deepEqual(info.plan.map((s) => s.buf.toString()), ['OPEN', 'DATA', 'CLOS']);
 });
 
-test('轮转公平：900KB 的大响应不许把 20 字节的小包挡在后面', () => {
+test('轮转公平：大响应按**整帧**轮转，小包最迟下一帧就轮到（0.14.7 起帧不再被切开）', () => {
   const peer = mkPeer();
-  // 流 2 = 地图区块（一个 900KB 的响应），流 3 = 玩家移动（20 字节，后到）。
-  egress.enqueue(peer, Buffer.alloc(900 * 1024, 0x41), 2);
-  egress.enqueue(peer, Buffer.from('MOVE-MOVE-MOVE-MOVE!'), 3);
+  // 流 2 = 地图区块（14 个 64KB 帧），流 3 = 玩家移动（20 字节，后到）。
+  const big = [];
+  for (let i = 0; i < 14; i += 1) {
+    const frame = Buffer.alloc(64 * 1024, 0x41);
+    big.push(frame);
+    egress.enqueue(peer, frame, 2);
+  }
+  const small = Buffer.from('MOVE-MOVE-MOVE-MOVE!');
+  egress.enqueue(peer, small, 3);
 
   const info = egress.planOut(peer);
   const first = info.plan[0];
   assert.equal(first.key, 2, '计划第一段一定是最早排队的流');
-  assert.equal(first.buf.length, egress.DEFAULT_FAIR_QUANTUM,
-    `一个回合只准取走 quantum（${egress.DEFAULT_FAIR_QUANTUM}）字节 —— 多取一个字节，小包就多等一个字节`);
+  // 关键不变量：计划里的每一段都是**队列里原来那一帧**（同一对象），不是切出来的视图。
+  // 一旦按字节切，Steam 只收前缀时就会在队头留下半个帧，换干道搬过去 → 对端 EMUXFRAME。
+  assert.equal(first.buf, big[0], '一帧必须整体进计划，绝不切开');
   const second = info.plan[1];
-  assert.equal(second.key, 3, '第二条流必须在第二个回合就轮到，而不是等 900KB 全发完');
-  assert.equal(second.buf.toString(), 'MOVE-MOVE-MOVE-MOVE!');
+  assert.equal(second.key, 3, '第二条流必须在下一个回合就轮到，而不是等整段 896KB 发完');
+  assert.equal(second.buf, small);
   // 整体仍然一个字节都不许丢：计划总量 = 入队总量。
-  assert.equal(info.bytes, 900 * 1024 + 20);
-  assert.equal(egress.total(peer), 900 * 1024 + 20, '取队不改队列，出队才改');
+  assert.equal(info.bytes, 14 * 64 * 1024 + small.length);
+  assert.equal(egress.total(peer), 14 * 64 * 1024 + small.length, '取队不改队列，出队才改');
+  const whole = new Set(big.concat([small]));
+  assert.ok(info.plan.every((seg) => whole.has(seg.buf)), '计划里不许出现被切开的字节片');
 });
 
 test('轮转公平：quantum 决定一条大流让路多快（同一个队列，两个粒度两个结果）', () => {
@@ -226,4 +235,24 @@ test('★ clear 之后轮转游标要归零，新会话不受上一次会话的�
   egress.enqueue(peer, Buffer.from('aaaa'), 2);
   egress.enqueue(peer, Buffer.from('bbbb'), 3);
   assert.equal(egress.planOut(peer).plan[0].key, 2, '干净的新队列仍然从最早排队的流开始');
+});
+
+test('★ 0.14.7 换干道守卫：队头的半个帧绝不许搬到新干道（宁可丢它，也不让对端 EMUXFRAME）', () => {
+  // 现场：Steam 发送缓冲满时只收下前缀，队列头被切成"半个帧"；干道一换，这半个帧被
+  // 原样搬到新干道上重发，对端空解帧器把它当帧头读 → 长度是随机数 → 整条干道 EMUXFRAME。
+  const peer = mkPeer();
+  const frameA = Buffer.from([0, 0, 0, 9, 1, 0, 0, 0, 2, 0, 0, 0, 1]);            // len=9，13 字节整帧
+  const frameB = Buffer.from([0, 0, 0, 11, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0x41, 0x42]); // len=11，15 字节整帧
+  egress.enqueue(peer, frameA, 2);
+  egress.enqueue(peer, frameB, 2);
+  // 只确认 6 字节：队头从此是 frameA 的第 7–13 字节（长度字段已经不在了）
+  egress.commit(peer, egress.planOut(peer), 6);
+  assert.equal(egress.isCompleteFrame(peer.outStreams.get(2).queue[0]), false, '前提：队头确实是半个帧');
+
+  const taken = egress.takePending(peer);
+  assert.equal(taken.droppedFragments, 1, '队头那半个帧必须被丢掉');
+  assert.deepEqual(taken.streams.get(2), [frameB], '后面的整帧必须原样搬走');
+  assert.ok(taken.streams.get(2).every((f) => egress.isCompleteFrame(f)), '搬走的每一项都必须是完整帧');
+  assert.equal(egress.isCompleteFrame(frameA), true);
+  assert.equal(egress.isCompleteFrame(Buffer.from('xyz')), false);
 });

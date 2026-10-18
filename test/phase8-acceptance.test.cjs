@@ -483,13 +483,18 @@ for (const megabytes of [1, 8, 32]) {
       assert.equal(got.total, bytes, `${megabytes}MB 必须一个字节不少地回来`);
       assert.equal(got.hash, patternHash(bytes), `${megabytes}MB 的内容必须逐字节一致`);
 
-      // 分片检查：这条线路上单条 Steam 消息不许超过 maxChunk。
-      // 默认 maxChunk 是 4096（link-tuning.cjs 的 DEFAULT_MAX_CHUNK / 规格 §十四 的 MAX_CHUNK）。
-      const cap = 4096;
-      assert.ok(lb.tap.maxUp <= cap, `上行单条消息最大 ${lb.tap.maxUp} 字节，不该超过 ${cap}`);
-      assert.ok(lb.tap.maxDown <= cap, `下行单条消息最大 ${lb.tap.maxDown} 字节，不该超过 ${cap}`);
-      // 也没有把 16KB 的 flush 攒成一个巨大的消息（那会让小请求排在它后面一起卡住）。
-      assert.ok(lb.tap.countUp > bytes / (16 * 1024), '上行应当是"攒到 16KB 就发"的多次发送，而不是一条巨消息');
+      // 分片检查（0.14.7 起）：**一帧一条 Steam 消息**，所以单条消息上限 = 一帧上限 =
+      // MAX_DATA_PAYLOAD(64KB) + FRAME_HEADER(13) = 65549 字节。
+      // 这是有意的取舍：Steam 缓冲满时只接受前缀，只有"一条消息 = 一整帧"才能保证确认前缀
+      // 落在帧边界上，出站队列里不会留下半个帧、换干道时也就不会把半个帧搬过去（那会让
+      // 对端解帧器把载荷当帧头读，直接 EMUXFRAME）。线路上的实际分片由 Steam 按 MTU 做，
+      // 与单条消息大小无关。
+      const cap = 65549;
+      assert.ok(lb.tap.maxUp <= cap, `上行单条消息最大 ${lb.tap.maxUp} 字节，不该超过一帧上限 ${cap}`);
+      assert.ok(lb.tap.maxDown <= cap, `下行单条消息最大 ${lb.tap.maxDown} 字节，不该超过一帧上限 ${cap}`);
+      // 也绝不是"把整段 flush 攒成一条巨消息"：消息数应当与帧数同数量级（每 64KB 至少一条）。
+      assert.ok(lb.tap.countUp >= Math.max(1, Math.floor(bytes / (64 * 1024)) - 1),
+        '上行必须是逐帧多次发送，而不是一条巨消息');
 
       // 账目回到起点：一条流、一条连接、没有迁移、没有因为"寄存攒不下"而丢东西。
       assert.equal(lb.joiner.stats.streams, 1, `${megabytes}MB 传完之后还是那一条流`);

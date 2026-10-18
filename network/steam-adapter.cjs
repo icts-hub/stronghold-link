@@ -692,28 +692,41 @@ function flushPeerOut(steam, peer, sendChunk, tuning = null) {
   // 变的是"谁先出门"—— 几 MB 的地图区块响应不再挡住玩家移动那 20 字节。
   const planInfo = egress.planOut(peer, tuning ? tuning.fairQuantum : undefined);
   if (!planInfo.bytes) return 0;
-  const payload = planInfo.plan.length === 1
-    ? planInfo.plan[0].buf
-    : Buffer.concat(planInfo.plan.map((seg) => seg.buf));
-  const result = sendChunk(steam, peer.connection, payload, {
-    channel: 'reliable',
-    maxChunk: tuning ? tuning.maxChunk : undefined,
-    noNagle: tuning ? tuning.noNagle : undefined,
-    noDelay: tuning ? tuning.noDelay : undefined,
-  });
+  // **一帧 = 一条 Steam 消息。**（0.14.7）
+  // 不能把整个计划拼成一条大 payload 再按 maxChunk 切：Steam 发送缓冲满时只接受前缀，
+  // 切点落在帧中间时，出站队列里留下的就是"半个帧"。干道一旦换掉，这半个帧会被原样搬到
+  // 新干道上重发，而新干道对端的解帧器是空的 —— 它把这半个帧的载荷当帧头读，长度是一个
+  // 随机数（现场：467619371 / 1382372213 …），整条干道以 EMUXFRAME 收场，所有流一起断。
+  // 逐帧发、每帧一条消息之后，"Steam 接受了多少字节"必然落在帧边界上，队列里从头到尾
+  // 只有整帧，换干道也就搬不出半个帧来。
+  let confirmed = 0;
+  let ok = true;
+  const sentFrames = [];
+  for (const seg of planInfo.plan) {
+    const buf = seg.buf;
+    const part = sendChunk(steam, peer.connection, buf, {
+      channel: 'reliable',
+      maxChunk: Math.max(buf.length, 1),   // 一条消息装一帧：要么整帧进 Steam，要么一字节都不进
+      noNagle: tuning ? tuning.noNagle : undefined,
+      noDelay: tuning ? tuning.noDelay : undefined,
+    });
+    const got = part && Number.isFinite(part.bytes) ? Math.max(0, Math.min(part.bytes, buf.length)) : 0;
+    if (got > 0) {
+      confirmed += got;
+      sentFrames.push(buf.subarray(0, got));
+    }
+    if (!part || !part.success || got < buf.length) { ok = false; break; }
+  }
   // **先确认再出队。**
   // 老代码在这里无条件 peer.out = []，然后才看 result —— 发送失败时那一整块数据
   // 已经不在队列里了，调用方只把它计进 stats.dropped 就完事。这等于在可靠流上
   // 戳一个洞：对端（浏览器/游戏）永远等不到那几个字节，几秒后连接被掐断。
   // 实测表现就是"几 MB 的大文件传到一半必断、小文件全好、按 Range 切片又全好"。
-  const confirmed = result && Number.isFinite(result.bytes)
-    ? Math.max(0, Math.min(result.bytes, payload.length))
-    : 0;
   if (confirmed > 0) {
     if (peer.replay) {
-      // 加入者侧的请求留档：只记真的进了 Steam 队列的那段前缀。
+      // 加入者侧的请求留档：只记真的进了 Steam 队列的那几帧。
       // 对端一旦回过字节就作废（见 pump），因为半程的响应重放没有意义。
-      peer.replay.push(Buffer.from(payload.subarray(0, confirmed)));
+      for (const frame of sentFrames) peer.replay.push(Buffer.from(frame));
       peer.replayBytes = (peer.replayBytes || 0) + confirmed;
       while (peer.replayBytes > PEER_REPLAY_MAX && peer.replay.length > 1) {
         const expired = peer.replay.shift();
@@ -728,13 +741,13 @@ function flushPeerOut(steam, peer, sendChunk, tuning = null) {
     // 否则一条还在慢慢吐数据的连接会被误判成死连接掐掉。
     peer.lastProgressAt = Date.now();
   }
-  if (!result || !result.success) {
+  if (!ok) {
     applyBackpressure(peer, tuning);
     return -1;
   }
   egress.clear(peer);
   peer.lastSendAt = Date.now();
-  return payload.length;
+  return planInfo.bytes;
 }
 
 /**

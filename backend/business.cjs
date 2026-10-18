@@ -195,7 +195,7 @@ function createBusiness({
   async function fetchJson(url) {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(QUOTE_TIMEOUT),
-      headers: { 'user-agent': 'StrongholdLink/0.14.5 (QML console; quote module)' },
+      headers: { 'user-agent': 'StrongholdLink/0.14.7 (QML console; quote module)' },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();

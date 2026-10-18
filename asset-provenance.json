@@ -298,7 +298,7 @@
             },
             {
                 "path": "backend/business.cjs",
-                "sha256": "f4c3f1e5dd94984e85472770c38ee2a3bc2fc99f86bccc16d64bf087ecbb6ed8"
+                "sha256": "100c9607f09c2d25535e746cbc6210ae8f306819592bc688f9ec7e87647676fe"
             }
         ],
         "qa-screenshots": [
