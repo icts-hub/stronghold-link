@@ -123,7 +123,7 @@ node tools/pack-qml.cjs --qt D:\Qt\6.8.3\mingw_64 --out D:\tmp\x
 
 需要 Qt 6.8.3 + MinGW 13.1（默认 `D:\Qt\6.8.3\mingw_64` 与 `D:\Qt\Tools\mingw1310_64`，
 可用 `SHL_QT` / `SHL_MINGW` 或 `--qt` / `--mingw` 改）。产物在**仓库外**的
-`../release/Stronghold-Link-<版本>-qml-win-x64/`（约 250 个文件 / 138 MiB，压后约 53 MB）——
+`../release/Stronghold-Link-<版本>-qml-win-x64/`（约 250 个文件 / 138 MiB，压后约 53 MB）。
 放仓库外是有意的：`tools/verify-asset-provenance.cjs` 会扫仓库内的分发目录，
 而 windeployqt 铺进来的 Qt QML 模块（`.qml` / `.js`）会被判成「未登记素材」。
 分发附加文件在 `dist-extras-qml/`（启动器 + 说明），**不能塞进 `dist-extras/`**：
@@ -269,7 +269,7 @@ node steam-userdir-probe.cjs "D:\某个安装目录"    # 用指定目录里的 
   会话页出图、后端回 `app.info` 版本一致、`qmlWarnings=0`。打包契约由
   `test/qml-packaging.test.cjs` 在 `npm test` 里守着（禁令 / 必需清单 / 启动器卫生）。
 - 内存（可见窗口口径，进程树 WS）：空闲约 300~330 MiB，最差的持续切页场景约 375 MiB；
-  同一口径下 Electron 0.14.4 是 5 个进程约 **805 MiB** —— 省约 2.5 倍，但**100 MiB 门槛未达标**，
+  同一口径下 Electron 0.14.4 是 5 个进程约 **805 MiB**，省约 2.5 倍，但**100 MiB 门槛未达标**，
   地板是架构性的（裸 Node 49.0 + 最小 Qt 窗口 36.3 + conhost 7.3 ≈ 92.6 MiB，还没画一个像素）。
   完整场景与原始数据见 [QML_QA_REPORT.md](QML_QA_REPORT.md)。
 - **未验证**：最小化期间"渲染线程完全不跑"只有内存侧间接证据，缺一次 CPU 采样；macOS / Linux 未测、
