@@ -17,8 +17,11 @@ async function main() {
     ? `https://api.github.com/repos/EasyTier/EasyTier/releases/tags/${wantedVersion}`
     : 'https://api.github.com/repos/EasyTier/EasyTier/releases/latest';
 
+  const headers = { 'User-Agent': 'StrongholdLink-Setup' };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+
   console.log(`[easytier] 查询发布信息: ${apiUrl}`);
-  const res = await fetch(apiUrl, { headers: { 'User-Agent': 'StrongholdLink-Setup' } });
+  const res = await fetch(apiUrl, { headers });
   if (!res.ok) throw new Error(`GitHub API 请求失败: HTTP ${res.status}`);
   const rel = await res.json();
   const asset = (rel.assets || []).find((a) => /easytier-windows-x86_64.*\.zip$/i.test(a.name));
@@ -29,7 +32,7 @@ async function main() {
   const tmpDir = path.join(BIN_DIR, '.extract-tmp');
 
   console.log(`[easytier] 下载 ${asset.name} (${(asset.size / 1048576).toFixed(1)} MB)...`);
-  const dl = await fetch(asset.browser_download_url, { headers: { 'User-Agent': 'StrongholdLink-Setup' } });
+  const dl = await fetch(asset.browser_download_url, { headers });
   if (!dl.ok) throw new Error(`下载失败: HTTP ${dl.status}`);
   fs.writeFileSync(tmpZip, Buffer.from(await dl.arrayBuffer()));
 

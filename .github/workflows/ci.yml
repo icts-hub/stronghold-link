@@ -28,6 +28,8 @@ jobs:
 
       - name: 下载 EasyTier 运行时（Windows）
         if: runner.os == 'Windows'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tools/download-easytier.cjs
 
       - name: 运行核心单元测试与协议测试

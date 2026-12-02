@@ -31,13 +31,16 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
-          arch: 'win64_mingw'
+          arch: win64_mingw
           tools: 'tools_mingw1310'
+          cache: true
 
       - name: 安装依赖
         run: npm install --no-audit --no-fund || npm install --no-audit --no-fund --omit=optional
 
       - name: 下载 EasyTier Windows x64 运行时
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tools/download-easytier.cjs
 
       - name: 运行全量核心测试（控制面 + 数据面 + 生命周期）
@@ -46,24 +49,11 @@ jobs:
       - name: 编译 QML 并打包版本化便携包
         shell: pwsh
         run: |
-          $qtDir = $env:Qt6_DIR
-          if (-not $qtDir) {
-            $qmake = Get-Command qmake -ErrorAction SilentlyContinue
-            if ($qmake) { $qtDir = Split-Path (Split-Path $qmake.Source) }
-          }
-          $mingwDir = $null
-          $makeCmd = Get-Command mingw32-make -ErrorAction SilentlyContinue
-          if ($makeCmd) {
-            $mingwDir = Split-Path (Split-Path $makeCmd.Source)
-          } else {
-            $found = Get-ChildItem -Path (Split-Path (Split-Path $qtDir)) -Directory -Filter 'mingw*' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($found) { $mingwDir = $found.FullName }
-          }
-          Write-Host "Qt6_DIR=$qtDir"
+          $qtDir = $env:QT_ROOT_DIR
+          $mingwDir = Join-Path $env:IQTA_TOOLS 'mingw1310_64'
+          Write-Host "QT_ROOT_DIR=$qtDir"
           Write-Host "MINGW_DIR=$mingwDir"
-          if (-not $qtDir -or -not $mingwDir) { throw "找不到 Qt 或 MinGW 安装路径" }
-          $env:PATH = "$qtDir\bin;$mingwDir\bin;$env:PATH"
-          node tools/pack-qml.cjs --qt $qtDir --mingw $mingwDir
+          node tools/pack-qml.cjs --qt "$qtDir" --mingw "$mingwDir"
 
       - name: 检查产物
         shell: pwsh
