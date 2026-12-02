@@ -63,3 +63,7 @@ moc_*.cpp
 qrc_*.cpp
 moc_predefs.happ_qml/shots/*.log
 app_qml/shots/_*
+
+# EasyTier 运行时二进制（通过 node tools/download-easytier.cjs 自动拉取）与本地版本发布目录
+bin/
+releases/

@@ -98,7 +98,8 @@ void BackendBridge::start()
 
     m_proc = new QProcess(this);
     m_proc->setProgram(m_node);
-    m_proc->setArguments({m_script});
+    // 限制 Node 后端堆上限，降低常驻内存占用
+    m_proc->setArguments({QStringLiteral("--max-old-space-size=96"), m_script});
     m_proc->setWorkingDirectory(QFileInfo(m_script).absolutePath());
     m_proc->setProcessChannelMode(QProcess::SeparateChannels);
 

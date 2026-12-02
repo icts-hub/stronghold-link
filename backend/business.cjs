@@ -27,6 +27,7 @@ const gameDetect = require('../network/game-detect.cjs');
 const routeCatalog = require('../network/routes.cjs');
 const netconfig = require('../network/steam-netconfig.cjs');
 const { createRelayStatusMonitor } = require('../network/relay-status.cjs');
+const { createRoomCoordinator } = require('../network/room-coordinator.cjs');
 
 const VERSION = pkg.version;                       // 单一来源
 const LOG_LIMIT = 256 * 1024;                      // 与旧版 STARTUP_LOG 的截断阈值一致
@@ -64,6 +65,7 @@ function createBusiness({
   onEvent = () => {},
   sessionFactory = null,
   lobbyFactory = null,
+  coordinatorFactory = null,
 } = {}) {
   const baseDir = path.resolve(appDir || path.join(__dirname, '..'));
   const dataDir = path.resolve(configDir
@@ -80,6 +82,25 @@ function createBusiness({
   let lobbyManager = null;
   let lastLobbyHostInfo = null;
   let relayMonitor = null;
+  let roomCoordinator = null;
+
+  function getRoomCoordinator() {
+    if (roomCoordinator) return roomCoordinator;
+    const opts = {
+      appDir: baseDir,
+      dataDir,
+      appId: Number(env.SH_LINK_STEAM_APP_ID) || DEFAULT_APP_ID,
+      version: VERSION,
+      log: writeLogLine,
+      onEvent: (type, payload) => {
+        onEvent(`room.${type}`, payload);
+      },
+    };
+    roomCoordinator = typeof coordinatorFactory === 'function'
+      ? coordinatorFactory(opts)
+      : createRoomCoordinator(opts);
+    return roomCoordinator;
+  }
 
   // ---------------------------------------------------------------- 日志
 
@@ -710,6 +731,83 @@ function createBusiness({
       lastLobbyHostInfo = null;
       return { ok: true };
     },
+
+    // ── v3 控制面（Steam Lobby）+ 数据面（EasyTier 国内中转）统一房间接口 ──
+    'room.init': async (params) => getRoomCoordinator().init(params || {}),
+    'room.state': async () => ({ ok: true, state: getRoomCoordinator().snapshot() }),
+    'room.create': async (params) => getRoomCoordinator().createRoom(params || {}),
+    'room.join': async (params) => getRoomCoordinator().joinRoom(params || {}),
+    'room.leave': async () => getRoomCoordinator().leaveRoom(),
+    'room.toggleTunnel': async (params) => getRoomCoordinator().toggleTunnel(params || {}),
+    'room.inviteFriends': async () => getRoomCoordinator().inviteFriends(),
+    'room.inviteOverlay': async () => getRoomCoordinator().inviteFriends(),
+    'room.inviteFriend': async (params) => {
+      const steamId = params && params.steamId ? String(params.steamId) : '';
+      return getRoomCoordinator().inviteFriend(steamId);
+    },
+    'room.friends': async () => ({ ok: true, friends: await getRoomCoordinator().listFriends() }),
+    'room.updateSettings': async (params) => getRoomCoordinator().updateSettings(params || {}),
+    'room.discoverRelays': async (params) => getRoomCoordinator().discoverRelays(params || {}),
+    'room.retry': async () => getRoomCoordinator().retry(),
+    'room.scanProcesses': async () => {
+      try {
+        const found = listeningPorts.listListeningPorts({});
+        if (!found || !found.ok) {
+          return { ok: false, processes: [], error: (found && found.reason) || '无法扫描本机监听端口' };
+        }
+        const entries = found.entries || [];
+        let processTable = null;
+        try {
+          if (entries.some((e) => procTable.needsCommandLine(e.process))) {
+            const t = procTable.readProcessTable({});
+            if (t && t.ok) processTable = t.rows;
+          }
+        } catch { /* 命令行读取失败不影响基础扫描 */ }
+
+        const ranked = listeningPorts.rankCandidates(entries, { limit: 64 });
+        const seen = new Set();
+        const processes = [];
+        for (const e of ranked) {
+          const key = `${e.pid}:${e.port}:${e.protocol}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const procName = e.process || `PID ${e.pid}`;
+          let displayName = procName.replace(/\.exe$/i, '');
+          let isGame = false;
+          try {
+            const g = gameDetect.pickPrimaryGame([e], { processTable });
+            if (g && g.name) {
+              displayName = g.name;
+              isGame = true;
+            }
+          } catch { /* ignore */ }
+          // 兜底：若命令行包含 minecraft / .minecraft，直接识别为 Minecraft
+          if (!isGame && processTable && /java/i.test(procName)) {
+            const row = processTable.find((r) => Number(r.pid) === Number(e.pid));
+            if (row && /minecraft|mojang|fabric|forge|neoforge/i.test(String(row.commandLine || ''))) {
+              displayName = 'Minecraft';
+              isGame = true;
+            }
+          }
+          processes.push({
+            pid: e.pid,
+            process: procName,
+            displayName,
+            port: e.port,
+            protocol: String(e.protocol || 'TCP').toLowerCase(),
+            address: e.address || '0.0.0.0',
+            isGame,
+          });
+        }
+        // 已识别的游戏永远置顶，其次按 TCP 优先与端口号排序
+        processes.sort((a, b) => Number(b.isGame) - Number(a.isGame)
+          || (a.protocol === 'tcp' ? 0 : 1) - (b.protocol === 'tcp' ? 0 : 1)
+          || a.port - b.port);
+        return { ok: true, processes: processes.slice(0, 32) };
+      } catch (err) {
+        return { ok: false, processes: [], error: String(err && err.message ? err.message : err) };
+      }
+    },
   };
 
   primeSettings();
@@ -726,6 +824,7 @@ function createBusiness({
       return handler(params);
     },
     async shutdown() {
+      try { if (roomCoordinator) await roomCoordinator.stop(); } catch { /* 已经停了 */ }
       try { await session.stop(); } catch { /* 已经停了 */ }
       try { if (lobbyManager) await lobbyManager.stop(); } catch { /* 已经停了 */ }
       try { if (typeof session.shutdown === 'function') session.shutdown(); } catch { /* 忽略 */ }
@@ -733,7 +832,7 @@ function createBusiness({
       return { ok: true };
     },
     /** 供测试与协议层查询的内部句柄（不属于协议的一部分）。 */
-    _internals: { session, getLobby, writeLogLine },
+    _internals: { session, getLobby, getRoomCoordinator, writeLogLine },
   };
 }
 

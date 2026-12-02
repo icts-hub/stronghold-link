@@ -48,11 +48,11 @@ const valueOf = (flag, fallback) => {
 
 const QT_DIR = valueOf('--qt', process.env.SHL_QT || 'D:\\Qt\\6.8.3\\mingw_64');
 const MINGW_DIR = valueOf('--mingw', process.env.SHL_MINGW || 'D:\\Qt\\Tools\\mingw1310_64');
-const OUT_DIR = path.resolve(valueOf('--out', path.join(ROOT, '..', 'release')));
+const OUT_DIR = path.resolve(valueOf('--out', path.join(ROOT, 'releases', `v${VERSION}`)));
 const SKIP_BUILD = has('--skip-build');
 const NO_ZIP = has('--no-zip');
 
-const NAME = `Stronghold-Link-${VERSION}-qml-win-x64`;
+const NAME = `Stronghold-Link-v${VERSION}-win-x64`;
 const STAGE = path.join(OUT_DIR, NAME);
 const ZIP = path.join(OUT_DIR, `${NAME}.zip`);
 const BUILD_DIR = path.join(ROOT, 'app_qml', 'build', 'release');
@@ -185,6 +185,13 @@ function stageApp() {
   copyFile('package.json');
   log(`后端代码 backend/ + network/  ${appStats.files} 个文件  ${(appStats.bytes / 1024).toFixed(0)} KiB`);
 
+  // 内嵌 EasyTier 国内数据面引擎（easytier-core.exe + easytier-cli.exe + wintun.dll + Packet.dll）
+  for (const binName of ['easytier-core.exe', 'easytier-cli.exe', 'wintun.dll', 'Packet.dll']) {
+    const rel = `bin/${binName}`;
+    copyFile(rel, rel);
+    log(`${rel}  ${(fs.statSync(path.join(STAGE, rel)).size / 1048576).toFixed(1)} MB`);
+  }
+
   // Node 运行时：exe 同级 node/node.exe 是 backendbridge.cpp 的第三顺位查找路径
   // （SHL_NODE → appDir/node/node.exe → appDir/node.exe → appDir/../node/node.exe → PATH）。
   fs.mkdirSync(path.join(STAGE, 'node'), { recursive: true });
@@ -251,7 +258,7 @@ function deployQt() {
   ], { quiet: true });
   // Qt 6 的 windeployqt 把插件摊在 exe 旁边的一级子目录里（platforms/、imageformats/…），
   // 不是 Qt 5 那种统一的 plugins/。这里按实际目录统计，不要写死名字。
-  const OUR_DIRS = new Set(['backend', 'network', 'node', 'node_modules', 'qml']);
+  const OUR_DIRS = new Set(['backend', 'bin', 'network', 'node', 'node_modules', 'qml']);
   const dlls = fs.readdirSync(STAGE).filter((n) => /^Qt6.*\.dll$/i.test(n));
   const pluginDirs = fs.readdirSync(STAGE, { withFileTypes: true })
     .filter((e) => e.isDirectory() && !OUR_DIRS.has(e.name))
@@ -360,7 +367,9 @@ const REQUIRED_FILES = [
   'platforms/qwindows.dll',
   'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll',
   'node/node.exe',
+  'bin/easytier-core.exe', 'bin/easytier-cli.exe', 'bin/wintun.dll', 'bin/Packet.dll',
   'backend/stronghold-backend.cjs', 'backend/business.cjs',
+  'network/room-coordinator.cjs', 'network/control/steam-control.cjs', 'network/dataplane/easytier-driver.cjs', 'network/dataplane/relay-discovery.cjs',
   'network/steam-adapter.cjs', 'network/session.cjs',
   'package.json',
   'node_modules/steamworks-ffi-node/package.json',

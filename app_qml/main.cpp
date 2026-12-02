@@ -70,9 +70,8 @@ int main(int argc, char *argv[])
         }
     }
 
-    // 验收诊断：--text native 关闭距离场字形缓存（Qt 默认用距离场渲染文字，字形图集
-    // 是启动期的一块固定驻留）。必须在任何 QQuickWindow 之前设置，否则 QSGTextMask
-    // 已经按默认模式建过材质、切不回原生字形。
+    // 保持 Qt6 默认 GPU 距离场字形渲染（QtTextRendering）：
+    // 在 125%/150% 缩放、窗口最大化或任意子像素坐标下字体都保持锐利，不会出现 NativeTextRendering 全屏发糊的问题。
     if (scanArg(argc, argv, "--text") == QLatin1String("native"))
         QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 
@@ -173,25 +172,17 @@ int main(int argc, char *argv[])
         }
     }
 
-    // 初始几何：给了 --size（验收截图）或 --windowed 就是居中窗口；否则铺满主屏可用区
-    // （win 上"可用区"已经排除了任务栏 —— 无边框窗口不能靠 showMaximized 铺满，那样会
-    // 盖住任务栏）。QML 侧 x/y/width/height 直接读这几个上下文属性。
+    // 默认以黄金比例居中窗口启动（适配 1080p / 2K / 4K 屏，不再强行铺满整块屏幕）
     const QScreen *screen = QGuiApplication::primaryScreen();
     const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1440, 900);
-    const bool windowed = forceWindowed || !sizeSpec.isEmpty();
-    int posX = 0;
-    int posY = 0;
-    bool startMaximized = false;
-    if (windowed) {
-        posX = avail.x() + qMax(0, (avail.width() - width) / 2);
-        posY = avail.y() + qMax(0, (avail.height() - height) / 2);
-    } else {
-        width = avail.width();
-        height = avail.height();
-        posX = avail.x();
-        posY = avail.y();
-        startMaximized = true;
+    if (sizeSpec.isEmpty()) {
+        width = qBound(960, int(avail.width() * 0.52), 1160);
+        height = qBound(640, int(avail.height() * 0.62), 760);
     }
+    const bool windowed = true;
+    int posX = avail.x() + qMax(0, (avail.width() - width) / 2);
+    int posY = avail.y() + qMax(0, (avail.height() - height) / 2);
+    bool startMaximized = false;
 
     if (!grabPath.isEmpty() && !allowGpu) {
         // 无 GPU / 远程桌面会话里默认后端可能抓出空图，验收截图走软件渲染。

@@ -83,8 +83,12 @@ function classify(entry, processName) {
   if (SYSTEM_PIDS.has(entry.pid)) return 'system';
   if (processName && SYSTEM_NAMES.has(processName)) return 'system';
   if (WELL_KNOWN_PORTS.has(entry.port)) return 'system';
-  if (entry.protocol === 'TCP' && entry.state !== 'LISTENING') return 'client';
-  if (entry.port >= EPHEMERAL_FROM) return 'client';            // 高位端口多为临时连接
+  if (entry.protocol === 'TCP') {
+    if (entry.state !== 'LISTENING') return 'client';
+    // 明确处于 LISTENING 的 TCP 端口（含 Minecraft 局域网开放的 49152+ 随机端口）均为服务端
+    return 'server';
+  }
+  if (entry.port >= EPHEMERAL_FROM) return 'client';            // 高位 UDP 端口多为临时连接
   return 'server';
 }
 
