@@ -468,13 +468,20 @@ function smokeDeps() {
 function zip() {
   phase('压 zip');
   fs.rmSync(ZIP, { force: true });
-  // 用 Windows 自带的 bsdtar：比 Compress-Archive 快得多，而且入口名用正斜杠、中文名不乱码。
-  const res = spawnSync('tar.exe', ['-a', '-c', '-f', ZIP, '-C', OUT_DIR, NAME], { encoding: 'utf8', windowsHide: true });
-  if (res.status !== 0) fail(`tar 压包失败：${res.stderr || res.stdout}`);
-  const list = spawnSync('tar.exe', ['-tf', ZIP], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-  const entries = String(list.stdout || '').trim().split('\n').length;
+  // 显式使用 Windows 系统自带 bsdtar（避免 GitHub runner 上 Git/usr/bin/tar.exe 的 GNU tar 不支持 -a 压 zip）
+  const sysTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+  const tarBin = fs.existsSync(sysTar) ? sysTar : 'tar.exe';
+  let res = spawnSync(tarBin, ['-a', '-c', '-f', ZIP, '-C', OUT_DIR, NAME], { encoding: 'utf8', windowsHide: true });
+  if (res.status !== 0) {
+    log(`bsdtar 失败（${(res.stderr || res.stdout || '').trim()}），回退至 PowerShell Compress-Archive`);
+    res = spawnSync('powershell.exe', [
+      '-NoProfile', '-Command',
+      `Compress-Archive -Path '${STAGE}' -DestinationPath '${ZIP}' -Force`,
+    ], { encoding: 'utf8', windowsHide: true });
+    if (res.status !== 0) fail(`压包失败：${res.stderr || res.stdout}`);
+  }
   const size = fs.statSync(ZIP).size;
-  log(`${path.basename(ZIP)}  ${(size / 1048576).toFixed(2)} MB  ${entries} 个条目`);
+  log(`${path.basename(ZIP)}  ${(size / 1048576).toFixed(2)} MB`);
   log(`SHA256 ${sha256(ZIP)}`);
 }
 
