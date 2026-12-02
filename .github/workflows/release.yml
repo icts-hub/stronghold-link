@@ -1,14 +1,6 @@
 name: Release
 
-# 打 tag（v*）或手动触发时，在云端构建便携版并发布到 Releases。
-# 这样本机网络不好、附件传不上去也不影响：构建与上传都在 GitHub 的机器上完成。
-#
-# 用法（本地只需要推一个 tag）：
-#   git tag -a v0.9.0 -m "..." && git push origin v0.9.0
-# 或在网页上 Actions → Release → Run workflow 填标签手动触发。
-#
-# 注意：删掉再重推同名 tag 时，GitHub 会把原来的 Release 转成草稿；
-# 草稿既不在公开列表里、也查不到 tag，所以这里显式处理草稿状态。
+# 打 tag（v*）或手动触发时，在云端编译 Qt6 QML + EasyTier 便携版并发布到 GitHub Releases。
 
 on:
   push:
@@ -16,16 +8,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的标签，例如 v0.9.0'
+        description: '要发布的标签，例如 v0.16.0'
         required: true
-        default: 'v0.9.0'
+        default: 'v0.16.0'
 
 permissions:
   contents: write
 
 jobs:
   release:
-    name: 构建并发布便携版
+    name: 构建并发布 Qt6 QML + EasyTier 便携版
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,24 +27,51 @@ jobs:
           node-version: '22.x'
           cache: npm
 
+      - name: 安装 Qt 6.8.3 (MinGW 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_mingw'
+          tools: 'tools_mingw1310'
+
       - name: 安装依赖
         run: npm install --no-audit --no-fund || npm install --no-audit --no-fund --omit=optional
 
-      - name: 运行测试
-        run: node tools/ci-run-tests.cjs
+      - name: 下载 EasyTier Windows x64 运行时
+        run: node tools/download-easytier.cjs
 
-      - name: 构建便携版（自动剥离 Valve SDK）
-        run: node tools/prepare-portable.cjs
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: 运行全量核心测试（控制面 + 数据面 + 生命周期）
+        run: node --test test/minimal-architecture.test.cjs test/easytier-lifecycle.test.cjs test/backend-protocol.test.cjs
+
+      - name: 编译 QML 并打包版本化便携包
+        shell: pwsh
+        run: |
+          $qtDir = $env:Qt6_DIR
+          if (-not $qtDir) {
+            $qmake = Get-Command qmake -ErrorAction SilentlyContinue
+            if ($qmake) { $qtDir = Split-Path (Split-Path $qmake.Source) }
+          }
+          $mingwDir = $null
+          $makeCmd = Get-Command mingw32-make -ErrorAction SilentlyContinue
+          if ($makeCmd) {
+            $mingwDir = Split-Path (Split-Path $makeCmd.Source)
+          } else {
+            $found = Get-ChildItem -Path (Split-Path (Split-Path $qtDir)) -Directory -Filter 'mingw*' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $mingwDir = $found.FullName }
+          }
+          Write-Host "Qt6_DIR=$qtDir"
+          Write-Host "MINGW_DIR=$mingwDir"
+          if (-not $qtDir -or -not $mingwDir) { throw "找不到 Qt 或 MinGW 安装路径" }
+          $env:PATH = "$qtDir\bin;$mingwDir\bin;$env:PATH"
+          node tools/pack-qml.cjs --qt $qtDir --mingw $mingwDir
 
       - name: 检查产物
         shell: pwsh
         run: |
-          Get-ChildItem -Path release -Recurse -File -Filter '*.zip' |
+          Get-ChildItem -Path releases -Recurse -File -Filter '*.zip' |
             ForEach-Object { Write-Host "$($_.FullName)  $([math]::Round($_.Length/1MB,2)) MB" }
 
-      - name: 发布 Release
+      - name: 发布 GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,59 +81,36 @@ jobs:
           if (-not $tag) { $tag = '${{ github.ref_name }}' }
           $title = "Stronghold Link $tag"
 
-          $zip = Get-ChildItem -Path . -Recurse -File -Filter 'Stronghold-Link-*-portable-*.zip' |
+          $zip = Get-ChildItem -Path releases -Recurse -File -Filter 'Stronghold-Link-*.zip' |
                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $zip) {
-            Write-Host '::error title=找不到构建产物::仓库内没有 Stronghold-Link-*-portable-*.zip'
+            Write-Host '::error title=找不到构建产物::releases/ 下没有 Stronghold-Link-*.zip'
             exit 1
           }
-          # 只取本版本的段落作为发布说明（取不到就退回整个 CHANGELOG）
+
           $notesVersion = $tag -replace '^v', ''
           node tools/changelog-for.cjs $notesVersion > RELEASE-NOTES.md
-          if ($LASTEXITCODE -ne 0) { Copy-Item CHANGELOG.md RELEASE-NOTES.md -Force }
-          Write-Host "说明文件: RELEASE-NOTES.md ($((Get-Item RELEASE-NOTES.md).Length) 字节)"
+          if ($LASTEXITCODE -ne 0 -or (Get-Item RELEASE-NOTES.md).Length -lt 20) {
+            Copy-Item CHANGELOG.md RELEASE-NOTES.md -Force
+          }
 
-          Write-Host "标签: $tag"
-          Write-Host "附件: $($zip.FullName)  ($([math]::Round($zip.Length/1MB,2)) MB)"
-
-          # 现有 Release（含草稿；草稿不在 /releases/tags 接口里）
           $list = gh release list --limit 100 --json tagName,isDraft | ConvertFrom-Json
-          $list | ForEach-Object { Write-Host "  现有 Release: $($_.tagName) draft=$($_.isDraft)" }
           $mine = $list | Where-Object { $_.tagName -eq $tag } | Select-Object -First 1
 
           if ($mine) {
-            Write-Host "已存在 Release（draft=$($mine.isDraft)），更新说明并确保为已发布"
             gh release edit $tag --title $title --notes-file RELEASE-NOTES.md --draft=false
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host '::error title=Release 更新失败::gh release edit 返回非零，检查权限'
-              exit 1
-            }
+            if ($LASTEXITCODE -ne 0) { exit 1 }
           } else {
-            Write-Host "没有 $tag 的 Release，创建并发布"
             gh release create $tag --title $title --notes-file RELEASE-NOTES.md --verify-tag
             if ($LASTEXITCODE -ne 0) {
-              Write-Host '::warning title=verify-tag 失败::改用不带 --verify-tag 的方式重试'
               gh release create $tag --title $title --notes-file RELEASE-NOTES.md
-            }
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host '::error title=Release 创建失败::检查 permissions: contents: write 与标签是否存在'
-              exit 1
+              if ($LASTEXITCODE -ne 0) { exit 1 }
             }
           }
 
           gh release upload $tag $zip.FullName --clobber
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host '::error title=附件上传失败::gh release upload 返回非零'
-            exit 1
-          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
           $info = gh release view $tag --json url,isDraft,assets | ConvertFrom-Json
           $assets = ($info.assets | ForEach-Object { "$($_.name) $([math]::Round($_.size/1MB,2))MB" }) -join ', '
-          Write-Host "草稿: $($info.isDraft)"
-          Write-Host "附件: $assets"
-          Write-Host "地址: $($info.url)"
-          Write-Host "::notice title=Release 状态::草稿=$($info.isDraft) | 附件=$assets | $($info.url)"
-          if ($info.isDraft) {
-            Write-Host '::error title=Release 仍是草稿::需要手动 Publish'
-            exit 1
-          }
+          Write-Host "Release 已发布: $($info.url) | 附件: $assets"

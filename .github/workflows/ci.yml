@@ -23,25 +23,16 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
 
-      # steamworks-ffi-node 是可选依赖（Steam 隧道用）；它装不上时其余测试仍应通过
       - name: 安装依赖
         run: npm install --no-audit --no-fund || npm install --no-audit --no-fund --omit=optional
 
-      - name: 环境信息
-        run: |
-          node -v
-          node -e "try{console.log('electron', require('electron/package.json').version)}catch(e){console.log('electron 未安装:', e.code)}"
-          node -e "try{require.resolve('steamworks-ffi-node');console.log('steam 绑定: 已安装')}catch(e){console.log('steam 绑定: 未安装（可选依赖）')}"
+      - name: 下载 EasyTier 运行时（Windows）
+        if: runner.os == 'Windows'
+        run: node tools/download-easytier.cjs
 
-      - name: 运行测试
-        run: node tools/ci-run-tests.cjs
+      - name: 运行核心单元测试与协议测试
+        run: node --test test/minimal-architecture.test.cjs test/backend-protocol.test.cjs
 
-      - name: 上报测试日志
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-logs-${{ matrix.os }}-${{ matrix.node }}
-          path: |
-            test-out/
-            *.log
-          if-no-files-found: ignore
+      - name: 运行 EasyTier 真实进程生命周期测试（Windows）
+        if: runner.os == 'Windows'
+        run: node --test test/easytier-lifecycle.test.cjs
