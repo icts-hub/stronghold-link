@@ -327,13 +327,16 @@ describe('Stronghold Link v3 — Steam Lobby + EasyTier Architecture', () => {
       fs.rmSync(emptyDir, { recursive: true, force: true });
     }
 
-    // 3. RPC 端口被占用（strictRpcPort=true 报 EPORTINUSE）
+    // 3. RPC 端口被占用（strictRpcPort=true 报 EPORTINUSE，跨平台不依赖真实 bin/）
     const blocker = net.createServer();
     await new Promise((resolve) => blocker.listen(0, '127.0.0.1', resolve));
     const busyPort = blocker.address().port;
     try {
       const dp = createEasyTierDataPlane({
         appDir: path.resolve(__dirname, '..'),
+        corePath: process.execPath,
+        cliPath: process.execPath,
+        packetPath: process.execPath,
         rpcPort: busyPort,
         strictRpcPort: true,
         noTun: true,
