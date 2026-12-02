@@ -1,5 +1,20 @@
 # 更新日志
 
+## v0.16.0 Steam Lobby 控制面 + EasyTier 国内数据面（Qt6 QML 独立版）
+
+- **架构重构（彻底移除 Electron / Tailscale / Steam SDR 数据转发）**：
+  - 控制面（`network/control/steam-control.cjs` + `signaling.cjs`）：仅保留 Steam 身份、好友邀请弹窗与 `stronghold-link/3` Lobby Metadata 信令（`et_net_name` / `et_net_secret` / `et_peers` / `et_host_ip` / `et_game_port`）；Steam 瞬时抖动不再影响已建立的数据隧道。
+  - 数据面（`network/dataplane/easytier-driver.cjs`）：内嵌 EasyTier v2.6.4，启用 `--enable-kcp-proxy` 与 `--latency-first`；支持 RPC 端口（`15888`）自动顺延、监听端口（`11010`）冲突自动切 `--no-listener`、非管理员自动回退 `--no-tun + smoltcp`；退房与崩溃时通过 PID 表 + `taskkill /F /T` 确保 0 残留。
+- **国内中转节点自动发现与测速优选（`network/dataplane/relay-discovery.cjs`）**：
+  - 启动后台预热与建房并发 TCP 测速，自动筛选延迟最低的在线国内节点；种子节点失效时自动联网补抓最新共享节点并写入 30 分钟本地缓存。
+- **Qt6 QML 界面优化**：
+  - 移除设置抽屉中废弃的 Tailscale 密钥 / Headscale 输入项，替换为「国内中转节点 + 一键自动优选」。
+  - 修复 `AlertStrip` 在 `ColumnLayout` 中因未绑定 `Layout.preferredHeight` 导致遮挡主界面的布局问题。
+  - 房内成员列表准确区分「P2P 直连 / 国内中转 / 加密隧道」并实时显示真实 RTT（ms）。
+- **版本化打包规范**：
+  - `tools/pack-qml.cjs` 统一按 `releases/v<版本号>/Stronghold-Link-v<版本号>-win-x64(.zip)` 归档，内嵌 `easytier-core.exe` / `easytier-cli.exe` / `wintun.dll` / `Packet.dll`。
+- **验收测试**：26/26 项全通过（含真实 EasyTier 双节点 RPC 与异常退出 0 残留测试）。
+
 ## v0.14.7 干道不再搬"半个帧"
 
 现场：0.14.6 打卫戍协议，干道每隔十几秒崩一次（`EMUXFRAME 帧长度不合法：467619371 / 1382372213 …`），
