@@ -6,7 +6,7 @@
         "version": "0.14.4",
         "repository": "C:\\Users\\18072\\Documents\\deepseek-harness\\default-workspace\\Stronghold-Link\\source",
         "branch": "qml-migration",
-        "license": "GPL-3.0-only"
+        "license": "LicenseRef-MITNC-1.0"
     },
     "field_notes": {
         "included_in_release": "true = 会随便携包/安装包分发；false = 只在仓库或只作参考",
@@ -25,30 +25,30 @@
             "asset_type": "notice-document",
             "copyright_holder": "各自版权方（见文件内逐条说明）",
             "license": "N/A（声明汇总；各许可证全文见 LICENSES/）",
-            "license_evidence": "LICENSES/GPL-3.0-only.txt 与本项目 LICENSE 逐字节相同（同一 sha256）；LICENSES/LGPL-3.0-only.txt 取自 https://www.gnu.org/licenses/lgpl-3.0.txt；两个 MIT 全文分别复制自 node_modules/steamworks-ffi-node/LICENSE 与 node_modules/koffi/LICENSE.txt",
-            "sha256": "235b22a10007f5262fad501388d2ebc4cada47f1932195b261dc51d4d6aceeed",
+            "license_evidence": "LICENSES/MITNC-1.0.txt 与本项目 LICENSE 逐字节相同（同一 sha256）；LICENSES/LGPL-3.0-only.txt 取自 https://www.gnu.org/licenses/lgpl-3.0.txt；两个 MIT 全文分别复制自 node_modules/steamworks-ffi-node/LICENSE 与 node_modules/koffi/LICENSE.txt",
+            "sha256": "405f30e45b8e137e70cb5c9fd0a2785e8ac5b0846d26528d08b8032be9f33e7c",
             "modified": false,
             "included_in_release": true,
             "redistribution_status": "OK",
             "notes": "任务书要求这四类文件（LICENSES/、THIRD_PARTY_NOTICES.txt、ASSET_PROVENANCE.md、asset-provenance.json）必须出现在**分发目录内部**，不能只留在 git、也不能藏进 app.asar —— 打包脚本收尾时要复制进去。LICENSES/ 下四个文件的逐个哈希见 INSTALLED_FILES.shipped-third-party-notices。"
         },
         {
-            "asset_id": "project-license-gpl3",
-            "display_name": "本项目自身的许可证全文（GNU GPL v3）",
+            "asset_id": "project-license-mitnc1",
+            "display_name": "本项目自身的许可证全文（MIT + NO CLAUDE License / MITNC-1.0）",
             "source_project": "Stronghold Link（本项目）",
-            "source_url": "https://www.gnu.org/licenses/gpl-3.0.txt",
-            "source_commit": "N/A",
+            "source_url": "https://github.com/the-shop/mitnc/blob/main/LICENSE",
+            "source_commit": "c60939f0d38bcd3368c16680de33d2cf96adb87a",
             "source_path": "LICENSE",
             "installed_path": "LICENSE",
             "asset_type": "license-text",
-            "copyright_holder": "本项目作者（见 git 历史）",
-            "license": "GPL-3.0-only",
-            "license_evidence": "仓库根目录 LICENSE 第 1-2 行即 'GNU GENERAL PUBLIC LICENSE / Version 3, 29 June 2007'，共 674 行，与本记录 sha256 一致",
-            "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-            "modified": false,
+            "copyright_holder": "icts-hub",
+            "license": "LicenseRef-MITNC-1.0",
+            "license_evidence": "仓库根目录 LICENSE 第 1-2 行即 'MIT + NO CLAUDE License (MITNC-1.0) / SPDX-License-Identifier: LicenseRef-MITNC-1.0'，共 88 行，与本记录 sha256 一致",
+            "sha256": "5937773277b6e7df3fdd947e16cf775c907e0bf5782e2f4245e5c2b1df5a4529",
+            "modified": true,
             "included_in_release": true,
             "redistribution_status": "OK",
-            "notes": "GPL-3.0 要求随二进制分发时提供完整许可证文本；分发目录 LICENSES/ 与根目录都会各放一份。"
+            "notes": "基于 the-shop/mitnc（MITNC-1.0）并替换版权声明行为 Copyright (c) 2026 icts-hub；分发目录 LICENSES/ 与根目录都会各放一份。"
         },
         {
             "asset_id": "project-third-party-notices",
@@ -78,8 +78,8 @@
             "installed_path": "app_qml/main.cpp",
             "asset_type": "source-code",
             "copyright_holder": "本项目作者（见 git 历史）",
-            "license": "GPL-3.0-only",
-            "license_evidence": "新增文件属于本项目源码，受根目录 LICENSE（GPL-3.0）覆盖；文件中不含任何来自第三方的代码片段",
+            "license": "LicenseRef-MITNC-1.0",
+            "license_evidence": "新增文件属于本项目源码，受根目录 LICENSE（MITNC-1.0）覆盖；文件中不含任何来自第三方的代码片段",
             "sha256": "a51eb20232235d52858f1689677e985a92d9511b979cac229a9a1254c8f2654e",
             "modified": true,
             "included_in_release": true,
@@ -96,13 +96,13 @@
             "installed_path": "backend/stronghold-backend.cjs",
             "asset_type": "source-code",
             "copyright_holder": "本项目作者（见 git 历史）",
-            "license": "GPL-3.0-only",
+            "license": "LicenseRef-MITNC-1.0",
             "license_evidence": "从本项目 electron/main.cjs 摘出的业务逻辑，同属本项目源码，受根目录 LICENSE 覆盖",
             "sha256": "4f0768101db4d3df6e5ab2262a35f853288617fa7f429ad365a0f5961b20f79b",
             "modified": true,
             "included_in_release": true,
             "redistribution_status": "OK",
-            "notes": "backend/business.cjs 是从 electron/main.cjs 摘出的业务实现（sha256 见 INSTALLED_FILES）；network/ 下 33 个 .cjs 未改动，仍是同一份 GPL-3.0 源码。"
+            "notes": "backend/business.cjs 是从 electron/main.cjs 摘出的业务实现（sha256 见 INSTALLED_FILES）；network/ 下 33 个 .cjs 未改动，仍是同一份受 MITNC-1.0 覆盖的源码。"
         },
         {
             "asset_id": "ref-ui-study",
@@ -150,7 +150,7 @@
             "installed_path": "app_qml/shots/session-1440x900.png",
             "asset_type": "image",
             "copyright_holder": "本项目作者（见 git 历史）",
-            "license": "GPL-3.0-only",
+            "license": "LicenseRef-MITNC-1.0",
             "license_evidence": "由本项目的 QML 界面用 --grab 开关自行渲染并保存，画面内容全是本项目自己的界面元素；生成脚本 tools/make-shots.cjs",
             "sha256": "cb632633c70d891e5d2c77621c77f611b5c95d66b23a31ef033d6901ea098801",
             "modified": false,
@@ -341,8 +341,8 @@
         ],
         "shipped-third-party-notices": [
             {
-                "path": "LICENSES/GPL-3.0-only.txt",
-                "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+                "path": "LICENSES/MITNC-1.0.txt",
+                "sha256": "5937773277b6e7df3fdd947e16cf775c907e0bf5782e2f4245e5c2b1df5a4529"
             },
             {
                 "path": "LICENSES/LGPL-3.0-only.txt",
@@ -358,7 +358,7 @@
             },
             {
                 "path": "THIRD_PARTY_NOTICES.txt",
-                "sha256": "235b22a10007f5262fad501388d2ebc4cada47f1932195b261dc51d4d6aceeed"
+                "sha256": "405f30e45b8e137e70cb5c9fd0a2785e8ac5b0846d26528d08b8032be9f33e7c"
             }
         ]
     },

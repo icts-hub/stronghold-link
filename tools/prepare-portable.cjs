@@ -2,7 +2,7 @@
 // 生成可分发的干净便携版：
 //   1) 调用 electron-builder 产出 release/win-unpacked（若已存在则复用）
 //   2) 剥掉所有 Valve SDK 运行库（授权不允许分发），只留放置说明
-//   3) 放进 GPL 要求的许可/声明/源码指引，以及启动器与文档
+//   3) 放进许可/声明/源码指引，以及启动器与文档
 //   4) 打成 release/github/<name>-<version>-portable-win-x64.zip
 //
 // 用法：node tools/prepare-portable.cjs [--skip-build]
@@ -70,7 +70,7 @@ for (const [from, to] of files) {
 }
 fs.writeFileSync(path.join(appDir, 'SOURCE-源码与许可.txt'),
   `本程序（Stronghold Link）的完整源代码在：\n  ${pkg.homepage || 'https://github.com/icts-hub/stronghold-link'}\n\n` +
-  `许可：${pkg.license || 'GPL-3.0-or-later'}（见同目录 LICENSE.txt）\n` +
+  `许可：${pkg.license || 'SEE LICENSE IN LICENSE'}（见同目录 LICENSE.txt）\n` +
   '本发行包不含 Valve 的 Steamworks SDK 运行库，Steam 隧道需要你自行放置：\n  steamworks_sdk\\README.md\n', 'utf8');
 step('许可 / 声明 / 文档 / 启动器 已就位');
 

@@ -9,7 +9,7 @@ Stronghold Link 0.14.4（Qt Quick/QML 版）—— 第三方组件与声明
   · asset-provenance.json        素材来源台账（机器可读，构建守卫校验）
   · NOTICE.md                    开发期依赖清单（含旧 Electron 渲染层的组件）
 
-本项目自身以 GNU GPL v3 发布，全文见 LICENSES/GPL-3.0-only.txt 与根目录 LICENSE。
+本项目自身以 MIT + NO CLAUDE License (MITNC-1.0 / LicenseRef-MITNC-1.0) 发布，全文见 LICENSES/MITNC-1.0.txt 与根目录 LICENSE。
 
 
 ------------------------------------------------------------------------

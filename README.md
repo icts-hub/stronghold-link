@@ -6,7 +6,7 @@
 ![arch](https://img.shields.io/badge/control-Steam%20Lobby-1e293b)
 ![dataplane](https://img.shields.io/badge/dataplane-EasyTier%20v2.6-15803d)
 ![ui](https://img.shields.io/badge/UI-Qt6%20QML-0f172a)
-![license](https://img.shields.io/badge/license-GPL--3.0--only-blue)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 ---
 
@@ -156,9 +156,9 @@ stronghold-link/
 
 ---
 
-## 开源许可与声明
+## 许可与声明
 
-- 本项目主体代码采用 **GPL-3.0-only** 许可，见 [LICENSE](LICENSE)。
+- 本项目主体代码采用 **MIT + NO CLAUDE License (MITNC-1.0)**（`LicenseRef-MITNC-1.0`，非 OSI 认证开源协议），见 [LICENSE](LICENSE)。
 - Qt6 运行库遵循 **LGPL-3.0-only** 动态链接规范，用户可自由替换包内 `Qt6*.dll`。
 - 内嵌的 [EasyTier](https://github.com/EasyTier/EasyTier) 遵循 **Apache-2.0** 许可。
 - 本项目与 Valve / Steam 无任何隶属关系。

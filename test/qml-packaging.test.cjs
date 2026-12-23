@@ -69,7 +69,7 @@ test('打包器：必需文件清单自洽，且自身不含违规项', () => {
 
   // 阶段 5 点名的四类法务件 + 清单本身，必须在必需清单里（漏了就等于没打进去）。
   for (const must of [
-    'LICENSES/LGPL-3.0-only.txt', 'LICENSES/GPL-3.0-only.txt',
+    'LICENSES/LGPL-3.0-only.txt', 'LICENSES/MITNC-1.0.txt',
     'THIRD_PARTY_NOTICES.txt', 'ASSET_PROVENANCE.md', 'asset-provenance.json',
     'PORTABLE-CONTENTS.txt',
   ]) {

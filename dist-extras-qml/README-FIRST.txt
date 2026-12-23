@@ -35,7 +35,7 @@ Qt 与 LGPL / QT AND THE LGPL
   本程序不加壳、不做完整性自校验、不阻止替换（这正是 LGPL 的要求）。
   Qt 全文：LICENSES\LGPL-3.0-only.txt
 
-  本程序自身以 GPL-3.0-only 授权：LICENSES\GPL-3.0-only.txt
+  本程序自身以 MIT + NO CLAUDE License (MITNC-1.0 / LicenseRef-MITNC-1.0) 授权：LICENSES\MITNC-1.0.txt
   第三方组件与素材来源：THIRD_PARTY_NOTICES.txt、ASSET_PROVENANCE.md、
   asset-provenance.json（四份法务文件都在包内）。
 

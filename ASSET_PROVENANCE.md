@@ -7,8 +7,8 @@
 - 项目：Stronghold Link 0.14.4
 - 仓库：`C:\Users\18072\Documents\deepseek-harness\default-workspace\Stronghold-Link\source`
 - 分支：`qml-migration`
-- 本项目许可：**GPL-3.0-only**（仓库根目录 `LICENSE`，674 行，sha256
-  `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`）
+- 本项目许可：**MIT + NO CLAUDE License (MITNC-1.0)**（`LicenseRef-MITNC-1.0`，仓库根目录 `LICENSE`，88 行，sha256
+  `5937773277b6e7df3fdd947e16cf775c907e0bf5782e2f4245e5c2b1df5a4529`）
 
 ## 字段约定
 
@@ -27,13 +27,13 @@
 | # | asset_id | 内容 | 许可 | 随包分发 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `shipped-third-party-notices` | 随包分发的第三方声明与许可证全文（`THIRD_PARTY_NOTICES.txt` + `LICENSES/`） | N/A（声明汇总） | 是 | OK |
-| 2 | `project-license-gpl3` | 本项目 GPL-3.0 全文 | GPL-3.0-only | 是 | OK |
+| 2 | `project-license-mitnc1` | 本项目 MITNC-1.0 全文 | LicenseRef-MITNC-1.0 | 是 | OK |
 | 3 | `project-third-party-notices` | 开发期依赖清单（`NOTICE.md`） | N/A（声明汇总） | 是 | OK |
-| 4 | `mig-qml-frontend` | QML 前端与 C++ 桥（迁移新增） | GPL-3.0-only | 是 | OK |
-| 5 | `mig-backend-split` | Electron-free 后端入口与业务层 | GPL-3.0-only | 是 | OK |
+| 4 | `mig-qml-frontend` | QML 前端与 C++ 桥（迁移新增） | LicenseRef-MITNC-1.0 | 是 | OK |
+| 5 | `mig-backend-split` | Electron-free 后端入口与业务层 | LicenseRef-MITNC-1.0 | 是 | OK |
 | 6 | `ref-ui-study` | 参考项目界面规则（**只学习，未分发任何字节**） | UNVERIFIED | **否** | UNVERIFIED |
 | 7 | `ref-game-derivatives` | 参考项目内《明日方舟》提取物派生物 | NO_REDISTRIBUTION | **否** | NO_REDISTRIBUTION |
-| 8 | `qa-screenshots` | 本项目 QML 界面三页截图（三页 × 三分辨率，共 9 张） | GPL-3.0-only | 否 | OK |
+| 8 | `qa-screenshots` | 本项目 QML 界面三页截图（三页 × 三分辨率，共 9 张） | LicenseRef-MITNC-1.0 | 否 | OK |
 | 9 | `qt-runtime` | Qt 6.8.3 运行库 | LGPL-3.0-only（动态链接） | 是 | OK（待补哈希） |
 | 10 | `steamworks-sdk` | Steamworks SDK（`steam_api64.dll`） | Valve 专有 | **否** | NO_REDISTRIBUTION |
 | 11 | `steamworks-ffi-node` | steamworks-ffi-node + koffi | MIT | 是 | OK（待补哈希） |
@@ -44,17 +44,17 @@
 ### 1. `shipped-third-party-notices` — 随包分发的第三方声明与许可证全文
 
 这是**必须进分发目录**的那一组文件。`THIRD_PARTY_NOTICES.txt` 的 sha256 是
-`235b22a10007f5262fad501388d2ebc4cada47f1932195b261dc51d4d6aceeed`，它逐条说明随包组件、
+`405f30e45b8e137e70cb5c9fd0a2785e8ac5b0846d26528d08b8032be9f33e7c`，它逐条说明随包组件、
 各自的许可与许可证全文位置。`LICENSES/` 下四个文件：
 
 | 文件 | 许可 | sha256 |
 | --- | --- | --- |
-| `LICENSES/GPL-3.0-only.txt` | GPL-3.0-only（本项目自身） | `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986` |
+| `LICENSES/MITNC-1.0.txt` | LicenseRef-MITNC-1.0（本项目自身） | `5937773277b6e7df3fdd947e16cf775c907e0bf5782e2f4245e5c2b1df5a4529` |
 | `LICENSES/LGPL-3.0-only.txt` | LGPL-3.0-only（Qt） | `e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118` |
 | `LICENSES/steamworks-ffi-node-MIT.txt` | MIT（steamworks-ffi-node 0.11.3） | `163e3136d3d1067a2fe50cf159236a3aab50fec8cfa5b1d0bbec1aeae39df58f` |
 | `LICENSES/koffi-MIT.txt` | MIT（koffi 3.3.2） | `22bcbbbacd739b026a8dc484f62a31484ce4c4e31f3408b60b29b4e41d62b290` |
 
-来源可核：`GPL-3.0-only.txt` 就是仓库根 `LICENSE`（逐字节相同，同一 sha256）；
+来源可核：`MITNC-1.0.txt` 就是仓库根 `LICENSE`（逐字节相同，同一 sha256）；
 `LGPL-3.0-only.txt` 取自 <https://www.gnu.org/licenses/lgpl-3.0.txt>；
 两个 MIT 全文分别复制自 `node_modules/steamworks-ffi-node/LICENSE`（Copyright (c) 2025 Artur Khutak）
 与 `node_modules/koffi/LICENSE.txt`（Copyright (C) 2026 Niels Martignène）。
@@ -63,11 +63,12 @@
 必须出现在**分发目录内部**，不能只留在 git 里、也不能藏进 `app.asar`；同时应用内
 「设置 → 关于 / 开源许可」要有入口。打包脚本收尾时必须复制这些文件。
 
-### 2. `project-license-gpl3` — 本项目自身的许可证
+### 2. `project-license-mitnc1` — 本项目自身的许可证
 
-仓库根目录 `LICENSE` 是 GNU GPL v3 全文（第 1-2 行即 `GNU GENERAL PUBLIC LICENSE` /
-`Version 3, 29 June 2007`），sha256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`。
-GPL-3.0 要求随二进制分发时提供完整许可证文本，因此分发目录根部与 `LICENSES/` 都要各放一份。
+仓库根目录 `LICENSE` 是 MIT + NO CLAUDE License (MITNC-1.0) 全文（第 1-2 行即
+`MIT + NO CLAUDE License (MITNC-1.0)` / `SPDX-License-Identifier: LicenseRef-MITNC-1.0`），
+sha256 `5937773277b6e7df3fdd947e16cf775c907e0bf5782e2f4245e5c2b1df5a4529`。
+分发目录根部与 `LICENSES/` 都要各放一份。
 
 ### 2. `project-third-party-notices` — 声明汇总
 
@@ -79,7 +80,7 @@ GPL-3.0 要求随二进制分发时提供完整许可证文本，因此分发目
 
 ### 3. `mig-qml-frontend` — QML 前端与 C++ 桥
 
-本项目迁移中新增的代码，受根目录 `LICENSE`（GPL-3.0）覆盖，不含任何第三方代码片段。
+本项目迁移中新增的代码，受根目录 `LICENSE`（MITNC-1.0）覆盖，不含任何第三方代码片段。
 入口文件 `app_qml/main.cpp`，sha256 `b1cf1dc87584c8403faa849c57c21d932b2f489fe0a8cd55d630e9d82bb68006`。
 全部 14 个源码文件的逐个哈希：
 
@@ -106,14 +107,14 @@ GPL-3.0 要求随二进制分发时提供完整许可证文本，因此分发目
 
 ### 4. `mig-backend-split` — 后端拆分
 
-从 `electron/main.cjs` 摘出的业务逻辑，同属本项目 GPL-3.0 源码：
+从 `electron/main.cjs` 摘出的业务逻辑，同属本项目 MITNC-1.0 源码：
 
 | 文件 | sha256 |
 | --- | --- |
 | `backend/stronghold-backend.cjs` | `4f0768101db4d3df6e5ab2262a35f853288617fa7f429ad365a0f5961b20f79b` |
 | `backend/business.cjs` | `f4c3f1e5dd94984e85472770c38ee2a3bc2fc99f86bccc16d64bf087ecbb6ed8` |
 
-`network/` 下 33 个 `.cjs` 未改动，仍是同一份 GPL-3.0 源码。
+`network/` 下 33 个 `.cjs` 未改动，仍是同一份受 MITNC-1.0 覆盖的源码。
 
 ### 5. `ref-ui-study` — 参考项目（**只学习，未分发任何字节**）
 

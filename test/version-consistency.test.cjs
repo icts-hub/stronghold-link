@@ -100,27 +100,23 @@ test('★ 磁盘上的每个 .test.cjs 都必须登记进 package.json 的 test 
 });
 
 test('★ package.json 的 license 字段必须与 LICENSE 正文一致（不许写另一个版本）', () => {
-  // 现场：LICENSE 是 GPLv3 全文（"Version 3, 29 June 2007"），package.json 却写 GPL-3.0-or-later。
-  // 一个是"仅第 3 版"、一个是"第 3 版或更新"，差别能被下游工具当真。
+  // 本项目采用 MIT + NO CLAUDE License (MITNC-1.0 / LicenseRef-MITNC-1.0)。
   const license = read('LICENSE');
   const firstLines = license.split('\n').slice(0, 3).join('\n');
-  assert.match(firstLines, /GNU GENERAL PUBLIC LICENSE/,
-    'LICENSE 正文不像 GPL 全文 —— 先确认许可文件没被换掉');
-  assert.match(firstLines, /Version 3, 29 June 2007/,
-    `LICENSE 正文声明的版本与预期不符：\n${firstLines}`);
-  assert.match(license, /either version 3 of the License, or\s*\(at your option\) any later version/,
-    'GPLv3 全文里应当有"或任何更新版本"那段示例声明 —— 它是模板文字，不代表本项目选了 or-later');
+  assert.match(firstLines, /MIT \+ NO CLAUDE License \(MITNC-1\.0\)/,
+    'LICENSE 正文不像 MITNC-1.0 全文 —— 先确认许可文件没被换掉');
+  assert.match(firstLines, /SPDX-License-Identifier:\s*LicenseRef-MITNC-1\.0/,
+    `LICENSE 正文缺少预期的 SPDX 标识：\n${firstLines}`);
 
-  assert.equal(pkg.license, 'GPL-3.0-only',
-    `package.json 的 license 是 ${pkg.license}，而 LICENSE 是 GPLv3 全文本身`
-    + '（"Version 3, 29 June 2007"）—— 这里要写 GPL-3.0-only，不能写 or-later，'
-    + '也不能写别的版本号；真要改授权，得同时换 LICENSE 正文');
+  assert.equal(pkg.license, 'SEE LICENSE IN LICENSE',
+    `package.json 的 license 是 ${pkg.license}，而 LICENSE 是自定义 MITNC-1.0 协议`
+    + ' —— npm 规范下应写 "SEE LICENSE IN LICENSE"');
 
   // 随包分发的许可证全文必须真的存在且就是根 LICENSE 的副本。
-  const shipped = path.join(root, 'LICENSES', 'GPL-3.0-only.txt');
-  assert.ok(fs.existsSync(shipped), 'LICENSES/GPL-3.0-only.txt 必须存在（分发目录里要带许可证全文）');
+  const shipped = path.join(root, 'LICENSES', 'MITNC-1.0.txt');
+  assert.ok(fs.existsSync(shipped), 'LICENSES/MITNC-1.0.txt 必须存在（分发目录里要带许可证全文）');
   assert.equal(fs.readFileSync(shipped, 'utf8'), license,
-    'LICENSES/GPL-3.0-only.txt 必须与根 LICENSE 逐字节相同（GPL 要求随二进制附全文）');
+    'LICENSES/MITNC-1.0.txt 必须与根 LICENSE 逐字节相同');
 });
 
 // 下面这条同样属于"同一件事只有一个来源"，而且它曾经**被守卫漏掉**：

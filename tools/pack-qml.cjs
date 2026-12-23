@@ -276,7 +276,7 @@ function deployQt() {
 function stageLegal() {
   phase('放法务文件（LGPL 义务 + 素材台账）');
   const required = [
-    'LICENSES/GPL-3.0-only.txt',
+    'LICENSES/MITNC-1.0.txt',
     'LICENSES/LGPL-3.0-only.txt',
     'LICENSES/koffi-MIT.txt',
     'LICENSES/steamworks-ffi-node-MIT.txt',
@@ -379,7 +379,7 @@ const REQUIRED_FILES = [
   'node_modules/koffi/package.json',
   'node_modules/koffi/src/koffi/index.cjs',
   'node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.node',
-  'LICENSES/LGPL-3.0-only.txt', 'LICENSES/GPL-3.0-only.txt',
+  'LICENSES/LGPL-3.0-only.txt', 'LICENSES/MITNC-1.0.txt',
   'THIRD_PARTY_NOTICES.txt', 'ASSET_PROVENANCE.md', 'asset-provenance.json',
   'README-FIRST.txt', '点我启动-StrongholdLink-QML版.cmd', 'START-HERE.cmd',
   'PORTABLE-CONTENTS.txt',
